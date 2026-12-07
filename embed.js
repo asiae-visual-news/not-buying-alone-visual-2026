@@ -1,4 +1,4 @@
-/* 나 혼자 안 산다 · 아시아경제 비주얼뉴스 · 기사 삽입용 (v3, 2026-12-07)
+/* 나 혼자 안 산다 · 아시아경제 비주얼뉴스 · 기사 삽입용 (v4, 2026-12-07)
    기사입력기: <div id="vn1207mk" data-top="0"></div><script src=".../embed.js?v=1" charset="utf-8"></script>
    - 기사 본문 자리에는 스크롤 길이만 차지하는 빈 칸만 남는다.
    - 화면(3D·카드)은 body 바로 아래에 띄우고(섀도 DOM), 빈 칸이 화면에 걸친 만큼만 보이게 잘라 낸다. */
@@ -10,7 +10,9 @@
   var ph = document.getElementById('vn1207mk') || me.previousElementSibling;
   if (!ph) return;
   // 기사입력기 편집 칸 안에서는 화면을 띄우지 않고 자리 표시만 남긴다
-  if (ph.isContentEditable || document.designMode === 'on') {
+  // 기사입력기(AKDesk)는 페이지를 새로 열지 않고 화면만 바꾸므로, 그 안에서는 띄우지 않는다
+  var inDesk = /(^|\.)desk\.asiae\.co\.kr$/.test(location.hostname) && /desk/i.test(document.title);
+  if (inDesk || ph.isContentEditable || document.designMode === 'on') {
     ph.style.cssText = 'display:block;padding:14px;border:1px dashed #9aa4b2;border-radius:8px;color:#4a5565;font:14px/1.5 sans-serif;text-align:center';
     ph.textContent = '[비주얼뉴스] 나 혼자 안 산다 · 미리보기에서 확인';
     window.__vn1207mk = 0; return;

@@ -11,7 +11,7 @@
 - img/                                     : 장 구분 이미지 7장 + 관련 기사 썸네일 1장 (모두 AI 생성 이미지)
 
 [기사입력기 삽입 코드]
-<div id="vn1207mk" data-top="0"></div><script src="https://asiae-visual-news.github.io/not-buying-alone-visual-2026/embed.js?v=3" charset="utf-8"></script>
+<div id="vn1207mk" data-top="0"></div><script src="https://asiae-visual-news.github.io/not-buying-alone-visual-2026/embed.js?v=4" charset="utf-8"></script>
 
 [고친 뒤 다시 올릴 때]
 - 코드 끝 ?v=1 을 ?v=2, ?v=3 으로 올려야 새 파일을 불러옴
