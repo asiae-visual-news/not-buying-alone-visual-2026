@@ -63,6 +63,7 @@ for (let c = 0; c < CHAPS.length; c++) {
   const src = STEPS[at > 0 ? at - 1 : at];
   STEPS.splice(at, 0, { id: 'ch' + c, chap: c, hero: src.hero, cam: src.cam, look: src.look, w: src.w });
 }
+for (let i = 0; i < STEPS.length; i++) STEPS[i].hero0 = STEPS[i].hero;
 const N = STEPS.length;
 const I = {}; for (let i = 0; i < N; i++) I[STEPS[i].id] = i;
 const span = (a, b) => U > I[a] - 0.25 && U < I[b || a] + 0.7;
@@ -330,6 +331,17 @@ function buildLabels() {
   for (let i = 0; i < 4; i++) W.itemLb.push(label('tg', IN[i], wp(W.items[i], 0.62), () => U > I.corr - 0.25 && U < (i === 3 ? I.goldc : I.items) + 0.7));
   label('sp', '물가가 계속 오르면 연금엔 뭘 담아 둬야 할지…', wp(W.walk, 1.9), () => U > I.penwalk - 0.1 && U < I.penwalk + 0.6);
   label('sp', '그래서 오늘은 뭐 사셨어요?', wp(W.walk, 1.9), () => U > I.end - 0.15 && U < I.end + 0.2);
+  // A씨 혼잣말: 가게마다 '좀 더 보고' 미루다 마지막에 마음을 정한다
+  const hh = (dy) => () => { (W.phone.visible ? W.phone : W.walk).getWorldPosition(tmp); tmp.y += dy; return tmp; };
+  const TH = [
+    ['move', '다들 벌써 탔다는데…<br>지금 타도 되나'],
+    ['yen2', '엔화는 더 떨어진다며.<br>그때 바꾸지 뭐'],
+    ['board', '연말엔 더 싸진다며.<br>좀 더 기다려보자'],
+    ['tag', '1분기가 제일 싸다며.<br>내년 1분기에 다시 와보자'],
+    ['goldc', '물가랑 금리<br>좀 더 보고 정하자'],
+  ];
+  for (let i = 0; i < TH.length; i++) { const id = TH[i][0]; label('th', '<i>A씨</i>' + TH[i][1], hh(1.95), () => U > I[id] - 0.08 && U < I[id] + 0.5).pin = true; }
+  label('th last', '<i>A씨</i>장바구니는 다 짰다.<br><b>이제 슬슬 사볼까</b>', hh(1.95), () => U > I.out - 0.08 && U < I.out + 0.75).pin = true;
   label('sp', '꼭 뭘 사야 돼?', wp(W.gEnd, 1.9), () => U > I.end + 0.2 && U < I.cash + 0.7);
 }
 function updateLabels() {
@@ -338,7 +350,13 @@ function updateLabels() {
     const it = L[i]; const on = it.show();
     if (on) {
       const v = it.anchor(); v.project(camera);
-      const ok = v.z < 1 && v.z > -1;
+      let ok = v.z < 1 && v.z > -1;
+      if (it.pin) {
+        // 주인공이 화면 밖이면 혼잣말을 화면 위쪽 가운데에 띄운다
+        const off = !ok || v.x < -0.85 || v.x > 0.85 || v.y > 0.9 || v.y < -0.6;
+        it.el.classList.toggle('pin', off);
+        if (off) { v.set(0, portrait ? 0.62 : 0.55, 0); ok = true; }
+      }
       const hw = it.el.offsetWidth / 2 + 8;
       const sx = hw * 2 < w ? clamp((v.x * 0.5 + 0.5) * w, hw, w - hw) : (v.x * 0.5 + 0.5) * w;
       it.el.style.transform = 'translate(-50%,-100%) translate(' + sx.toFixed(1) + 'px,' + ((-v.y * 0.5 + 0.5) * h - 6).toFixed(1) + 'px)';
@@ -362,6 +380,64 @@ function layout() {
   else if (w > 900) camera.setViewOffset(w, h, -Math.round(Math.min(w * 0.16, 290)), 0, w, h);
   else camera.clearViewOffset();
   camera.updateProjectionMatrix();
+  placeHeroes();
+}
+/* 주인공이 글판에 가려지거나 화면 밖이면, 그 장면에서 보이는 자리로 옮겨 세운다 */
+const camT = new THREE.PerspectiveCamera();
+const rayT = new THREE.Raycaster(), ndcT = new THREE.Vector2(), planeT = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitT = new THREE.Vector3();
+const pA = new THREE.Vector3(), pB = new THREE.Vector3();
+function stagePose(st) {
+  const ca = new THREE.Vector3(st.cam[0], st.cam[1], st.cam[2]), lo = new THREE.Vector3(st.look[0], st.look[1], st.look[2]);
+  if (portrait) { lo.x = lerp(lo.x, st.hero0[0], 0.3); lo.z = lerp(lo.z, st.hero0[1], 0.3); ca.sub(lo).multiplyScalar(1.28).add(lo); ca.y += 0.25; }
+  camT.copy(camera); camT.position.copy(ca); camT.lookAt(lo); camT.updateMatrixWorld(); camT.matrixWorldInverse.copy(camT.matrixWorld).invert();
+  return ca;
+}
+function heroBox(x, z, w, h) {
+  pA.set(x, 0.02, z).project(camT); pB.set(x, 1.85, z).project(camT);
+  if (pA.z > 1 || pB.z > 1 || pA.z < -1) return null;
+  const fx = (pA.x * 0.5 + 0.5) * w, fy = (-pA.y * 0.5 + 0.5) * h, hy = (-pB.y * 0.5 + 0.5) * h;
+  const hw = Math.max(10, (fy - hy) * 0.22);
+  return { l: fx - hw, r: fx + hw, t: hy - 86, b: fy, hgt: fy - hy };
+}
+function heroFits(bx, w, h, cr, loose) {
+  if (!bx || bx.hgt < (portrait ? 46 : 70) || bx.hgt > h * (loose ? (portrait ? 0.5 : 0.85) : (portrait ? 0.3 : 0.46))) return false;
+  if (bx.l < 6 || bx.r > w - 6 || bx.t < (portrait ? 8 : 6) || bx.b > h - 6 + (loose && !portrait ? bx.hgt * 0.4 : 0)) return false;
+  if (cr && bx.r > cr.left - 12 && bx.l < cr.right + 12 && bx.b > cr.top - 12 && bx.t < cr.bottom + 12) return false;
+  return true;
+}
+function placeHeroes() {
+  const w = window.innerWidth, h = window.innerHeight;
+  for (let i = 0; i < N; i++) {
+    const st = STEPS[i];
+    if (st.chap !== undefined) continue;
+    const card = cards[i]; let cr = null;
+    if (card) { const r = card.getBoundingClientRect(); cr = { left: r.left, right: r.right, top: r.top - (card.classList.contains('on') ? 0 : -14), bottom: r.bottom }; if (r.height < 2) cr = null; }
+    const ca = stagePose(st);
+    if (heroFits(heroBox(st.hero0[0], st.hero0[1], w, h), w, h, cr)) { st.hero = st.hero0; continue; }
+    const xs = [], ys = [];
+    for (let a = 0; a < 11; a++) xs.push(0.1 + a * 0.08);
+    const top = cr ? cr.top : h;
+    for (let b = 0; b < 9; b++) ys.push(portrait ? top - 14 - b * 32 : h * (1.25 - b * 0.08));
+    let best = null, bd = 1e9;
+    for (let pass = 0; pass < 2 && !best; pass++)
+    for (let a = 0; a < xs.length; a++) for (let b = 0; b < ys.length; b++) {
+      ndcT.set(xs[a] * 2 - 1, -(ys[b] / h) * 2 + 1);
+      rayT.setFromCamera(ndcT, camT);
+      if (!rayT.ray.intersectPlane(planeT, hitT)) continue;
+      const x = clamp(hitT.x, -0.9, 2.1), z = hitT.z;
+      const d = Math.hypot(x - ca.x, z - ca.z); if (d < 1.6 || d > 13) continue;
+      const bx = heroBox(x, z, w, h);
+      if (!heroFits(bx, w, h, cr, pass === 1)) continue;
+      // 장면의 주인공(가게·물건)이 있는 화면 가운데는 비워 둔다
+      pA.set(st.look[0], st.look[1], st.look[2]).project(camT);
+      const lx = (pA.x * 0.5 + 0.5) * w, cx = (bx.l + bx.r) / 2;
+      const dd = Math.hypot(x - st.hero0[0], z - st.hero0[1]) + Math.max(0, w * 0.22 - Math.abs(cx - lx)) / 40;
+      if (dd < bd) { bd = dd; best = [x, z]; }
+    }
+    if (best) st.hero = [best[0], best[1], Math.atan2(st.look[0] - best[0], st.look[2] - best[1])];
+    else st.hero = st.hero0;
+  }
+  for (let i = 0; i < N; i++) if (STEPS[i].chap !== undefined) STEPS[i].hero = STEPS[i > 0 ? i - 1 : i + 1].hero;
 }
 function readScroll() {
   U = clamp(window.scrollY / vh, 0, N - 1);
@@ -374,6 +450,7 @@ function readScroll() {
     for (let k = 0; k < cards.length; k++) if (cards[k]) cards[k].classList.toggle('on', k === i);
     countUp(cards[i]);
     curCard = i;
+    placeHeroes();
   }
 }
 // 숫자 차르르: 카드가 뜰 때 숫자를 0부터 세어 올린다
@@ -495,7 +572,7 @@ function frame(now) {
   vb.set(lerp(A.look[0], B.look[0], k), lerp(A.look[1], B.look[1], k), lerp(A.look[2], B.look[2], k));
   if (portrait) {
     // 모바일: 시선을 주인공 쪽으로 당겨 화면 끝에서 잘리지 않게
-    const hx0 = lerp(A.hero[0], B.hero[0], k), hz0 = lerp(A.hero[1], B.hero[1], k);
+    const hx0 = lerp(A.hero0[0], B.hero0[0], k), hz0 = lerp(A.hero0[1], B.hero0[1], k);
     vb.x = lerp(vb.x, hx0, 0.3); vb.z = lerp(vb.z, hz0, 0.3);
     va.sub(vb).multiplyScalar(1.28).add(vb); va.y += 0.25;
   }
